@@ -1,0 +1,47 @@
+REPORT zgenerate_sposea_license.
+ 
+DATA: lv_license      TYPE string,
+      lv_license_key  TYPE string,
+      lv_license_enc  TYPE string,
+      lo_encryptor    TYPE REF TO <your_encryptor_class>,
+      ls_license      TYPE /sposea/license.
+ 
+* Step 1: Get SAP system license number
+CALL FUNCTION 'SLIC_GET_LICENCE_NUMBER'
+  IMPORTING
+    license_number = lv_license.
+ 
+* Step 2: Build the key (same as check logic)
+CONCATENATE '0000000012' lv_license INTO lv_license_key.
+"             ^ CUSTOMER value from table
+ 
+* Step 3: Encrypt it
+CREATE OBJECT lo_encryptor.
+TRY.
+    CALL METHOD lo_encryptor->encrypt_string2string
+      EXPORTING
+        the_string = lv_license_key
+      RECEIVING
+        result     = lv_license_enc.
+  CATCH cx_encrypt_error.
+    WRITE: 'Encryption failed'.
+    RETURN.
+ENDTRY.
+ 
+* Step 4: Show the generated LIZNO
+WRITE: / 'Generated LIZNO:', lv_license_enc.
+ 
+* Step 5: Update the table
+UPDATE /sposea/license
+  SET lizno = lv_license_enc
+  WHERE lizmodule    = 'BPM'
+    AND lizusage     = 'A'
+    AND lizapplication = 'V'
+    AND customer     = '0000000012'.
+ 
+IF sy-subrc = 0.
+  COMMIT WORK.
+  WRITE: / 'LIZNO updated successfully'.
+ELSE.
+  WRITE: / 'No record found - use INSERT instead'.
+ENDIF.
